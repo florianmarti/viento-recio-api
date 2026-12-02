@@ -5,8 +5,16 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3001;
 
+const readBody = (req) => {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => body += chunk);
+    req.on('end', () => resolve(body));
+    req.on('error', reject);
+  });
+};
+
 const server = http.createServer(async (req, res) => {
-  // CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -21,64 +29,96 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
 
-  // Test
-  if (pathname === '/' && req.method === 'GET') {
-    res.writeHead(200);
-    res.end(JSON.stringify({ success: true, message: 'API funcionando' }));
-    return;
-  }
+  try {
+    // GET /
+    if (pathname === '/' && req.method === 'GET') {
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, message: 'API funcionando' }));
+      return;
+    }
 
-  // POST /auth/login
-  if (pathname === '/auth/login' && req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', async () => {
-      try {
-        const { email, password } = JSON.parse(body);
-        if (!email || !password) {
-          res.writeHead(400);
-          res.end(JSON.stringify({ success: false, error: 'Email y contraseña requeridos' }));
-          return;
-        }
+    // POST /auth-login
+    if (pathname === '/auth-login' && req.method === 'POST') {
+      const body = await readBody(req);
+      const { email, password } = JSON.parse(body);
 
-        const userResult = await query(
-          'SELECT id, email, full_name, church_id, role FROM users WHERE email = $1 AND password_hash = $2 AND status = $3',
-          [email, password, 'active']
-        );
+      const userResult = await query(
+        'SELECT id, email, full_name, church_id, role FROM users WHERE email = $1 AND password_hash = $2 AND status = $3',
+        [email, password, 'active']
+      );
 
-        if (userResult.rows.length === 0) {
-          res.writeHead(401);
-          res.end(JSON.stringify({ success: false, error: 'Credenciales inválidas' }));
-          return;
-        }
-
-        const user = userResult.rows[0];
-        const token = crypto.randomBytes(32).toString('hex');
-
-        res.writeHead(200);
-        res.end(JSON.stringify({
-          success: true,
-          token,
-          user: {
-            id: user.id,
-            email: user.email,
-            full_name: user.full_name,
-            church_id: user.church_id,
-            role: user.role
-          }
-        }));
-      } catch (error) {
-        console.error('Login error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ success: false, error: 'Error interno' }));
+      if (userResult.rows.length === 0) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ success: false, error: 'Credenciales inválidas' }));
+        return;
       }
-    });
-    return;
-  }
 
-  // 404
-  res.writeHead(404);
-  res.end(JSON.stringify({ success: false, error: 'Route not found' }));
+      const user = userResult.rows[0];
+      const token = crypto.randomBytes(32).toString('hex');
+
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        token,
+        user: { id: user.id, email: user.email, full_name: user.full_name, church_id: user.church_id, role: user.role }
+      }));
+      return;
+    }
+
+    // GET /churches
+    if (pathname === '/churches' && req.method === 'GET') {
+      const result = await query('SELECT * FROM churches ORDER BY created_at DESC');
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, churches: result.rows }));
+      return;
+    }
+
+    // GET /content
+    if (pathname === '/content' && req.method === 'GET') {
+      const result = await query('SELECT * FROM content ORDER BY created_at DESC LIMIT 20');
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, content: result.rows }));
+      return;
+    }
+
+    // POST /add-lead
+    if (pathname === '/add-lead' && req.method === 'POST') {
+      const body = await readBody(req);
+      const { email, full_name, phone, interest_type, message } = JSON.parse(body);
+
+      const result = await query(
+        'INSERT INTO leads (email, full_name, phone, interest_type, message, created_at) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING id',
+        [email, full_name, phone, interest_type, message]
+      );
+
+      res.writeHead(201);
+      res.end(JSON.stringify({ success: true, lead_id: result.rows[0].id }));
+      return;
+    }
+
+    // POST /like-content
+    if (pathname === '/like-content' && req.method === 'POST') {
+      const body = await readBody(req);
+      const { content_id, user_id } = JSON.parse(body);
+
+      await query(
+        'INSERT INTO likes (content_id, user_id, created_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING',
+        [content_id, user_id]
+      );
+
+      res.writeHead(201);
+      res.end(JSON.stringify({ success: true }));
+      return;
+    }
+
+    // 404
+    res.writeHead(404);
+    res.end(JSON.stringify({ success: false, error: 'Route not found' }));
+  } catch (error) {
+    console.error('Error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ success: false, error: 'Error interno' }));
+  }
 });
 
 server.listen(PORT, () => {
