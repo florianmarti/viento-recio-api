@@ -92,9 +92,29 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // GET /content
+    // GET /content?type=...&church_id=...&city=...
     if (pathname === '/content' && req.method === 'GET') {
-      const result = await query('SELECT * FROM content ORDER BY created_at DESC LIMIT 20');
+      const { type, church_id, city } = parsedUrl.query;
+
+      let sql = 'SELECT c.*, ch.name as church_name, ch.city FROM content c LEFT JOIN churches ch ON c.church_id = ch.id WHERE 1=1';
+      const params = [];
+
+      if (type) {
+        sql += ' AND c.type = $' + (params.length + 1);
+        params.push(type);
+      }
+      if (church_id) {
+        sql += ' AND c.church_id = $' + (params.length + 1);
+        params.push(parseInt(church_id));
+      }
+      if (city) {
+        sql += ' AND ch.city = $' + (params.length + 1);
+        params.push(city);
+      }
+
+      sql += ' ORDER BY c.created_at DESC LIMIT 20';
+
+      const result = await query(sql, params);
       res.writeHead(200);
       res.end(JSON.stringify({ success: true, content: result.rows }));
       return;
