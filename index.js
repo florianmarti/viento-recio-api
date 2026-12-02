@@ -45,30 +45,43 @@ const server = http.createServer(async (req, res) => {
 
     // POST /auth-login
     if (pathname === '/auth-login' && req.method === 'POST') {
-      const body = await readBody(req);
-      const { email, password } = JSON.parse(body);
+      try {
+        const body = await readBody(req);
+        const { email, password } = JSON.parse(body);
 
-      const userResult = await query(
-        'SELECT id, email, full_name, church_id, role FROM users WHERE email = $1 AND password_hash = $2 AND status = $3',
-        [email, password, 'active']
-      );
+        if (!email || !password) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ success: false, error: 'Email y contraseña son requeridos' }));
+          return;
+        }
 
-      if (userResult.rows.length === 0) {
-        res.writeHead(401);
-        res.end(JSON.stringify({ success: false, error: 'Credenciales inválidas' }));
+        const userResult = await query(
+          'SELECT id, email, full_name, church_id, role FROM users WHERE email = $1 AND password_hash = $2 AND status = $3',
+          [email, password, 'active']
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Credenciales inválidas' }));
+          return;
+        }
+
+        const user = userResult.rows[0];
+        const token = crypto.randomBytes(32).toString('hex');
+
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          success: true,
+          token,
+          user: { id: user.id, email: user.email, full_name: user.full_name, church_id: user.church_id, role: user.role }
+        }));
+        return;
+      } catch (parseErr) {
+        console.error('Error parsing /auth-login body:', parseErr);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'JSON inválido en el cuerpo de la solicitud' }));
         return;
       }
-
-      const user = userResult.rows[0];
-      const token = crypto.randomBytes(32).toString('hex');
-
-      res.writeHead(200);
-      res.end(JSON.stringify({
-        success: true,
-        token,
-        user: { id: user.id, email: user.email, full_name: user.full_name, church_id: user.church_id, role: user.role }
-      }));
-      return;
     }
 
     // GET /churches
@@ -89,32 +102,46 @@ const server = http.createServer(async (req, res) => {
 
     // POST /add-lead
     if (pathname === '/add-lead' && req.method === 'POST') {
-      const body = await readBody(req);
-      const { email, full_name, phone, interest_type, message } = JSON.parse(body);
+      try {
+        const body = await readBody(req);
+        const { email, full_name, phone, interest_type, message } = JSON.parse(body);
 
-      const result = await query(
-        'INSERT INTO leads (email, full_name, phone, interest_type, message, created_at) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING id',
-        [email, full_name, phone, interest_type, message]
-      );
+        const result = await query(
+          'INSERT INTO leads (email, full_name, phone, interest_type, message, created_at) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING id',
+          [email, full_name, phone, interest_type, message]
+        );
 
-      res.writeHead(201);
-      res.end(JSON.stringify({ success: true, lead_id: result.rows[0].id }));
-      return;
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, lead_id: result.rows[0].id }));
+        return;
+      } catch (parseErr) {
+        console.error('Error parsing /add-lead body:', parseErr);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'JSON inválido en el cuerpo de la solicitud' }));
+        return;
+      }
     }
 
     // POST /like-content
     if (pathname === '/like-content' && req.method === 'POST') {
-      const body = await readBody(req);
-      const { content_id, user_id } = JSON.parse(body);
+      try {
+        const body = await readBody(req);
+        const { content_id, user_id } = JSON.parse(body);
 
-      await query(
-        'INSERT INTO likes (content_id, user_id, created_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING',
-        [content_id, user_id]
-      );
+        await query(
+          'INSERT INTO likes (content_id, user_id, created_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING',
+          [content_id, user_id]
+        );
 
-      res.writeHead(201);
-      res.end(JSON.stringify({ success: true }));
-      return;
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true }));
+        return;
+      } catch (parseErr) {
+        console.error('Error parsing /like-content body:', parseErr);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'JSON inválido en el cuerpo de la solicitud' }));
+        return;
+      }
     }
 
     // 404
