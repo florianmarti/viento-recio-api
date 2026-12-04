@@ -84,6 +84,24 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // GET /auth-me (validar token)
+    if (pathname === '/auth-me' && req.method === 'GET') {
+      const authHeader = req.headers.authorization;
+      const token = authHeader?.replace('Bearer ', '');
+
+      if (!token) {
+        res.writeHead(401);
+        res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+        return;
+      }
+
+      // Aquí simplemente validamos que el token existe
+      // En producción, verificarías la firma del JWT
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, message: 'Token válido' }));
+      return;
+    }
+
     // GET /churches
     if (pathname === '/churches' && req.method === 'GET') {
       const result = await query('SELECT * FROM churches ORDER BY created_at DESC');
