@@ -127,8 +127,8 @@ const server = http.createServer(async (req, res) => {
         const { email, full_name, phone, interest_type, message } = JSON.parse(body);
 
         const result = await query(
-          'INSERT INTO leads (email, full_name, phone, interest_type, message, created_at) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING id',
-          [email, full_name, phone, interest_type, message]
+          'INSERT INTO leads (email, full_name, phone, interest_type, message, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP) RETURNING id',
+          [email, full_name, phone, interest_type, message, 'nuevo']
         );
 
         res.writeHead(201);
