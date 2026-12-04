@@ -241,17 +241,27 @@ const server = http.createServer(async (req, res) => {
 
     // GET /testimonios/:id/stats
     if (pathname.includes('/testimonios/') && pathname.includes('/stats') && req.method === 'GET') {
-      const id = pathname.split('/')[2];
-      const likesResult = await query('SELECT COUNT(*) FROM likes WHERE content_id = $1', [id]);
-      const sharesResult = await query('SELECT COUNT(*) FROM content WHERE id = $1', [id]);
+      try {
+        const id = pathname.split('/')[2];
+        const likesResult = await query('SELECT COUNT(*) as count FROM likes WHERE content_id = $1', [id]);
+        const contentResult = await query('SELECT views FROM content WHERE id = $1', [id]);
 
-      res.writeHead(200);
-      res.end(JSON.stringify({
-        success: true,
-        likes: parseInt(likesResult.rows[0].count),
-        shares: 0
-      }));
-      return;
+        const likes = likesResult.rows.length > 0 ? parseInt(likesResult.rows[0].count) : 0;
+        const views = contentResult.rows.length > 0 ? contentResult.rows[0].views || 0 : 0;
+
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          success: true,
+          likes,
+          views
+        }));
+        return;
+      } catch (err) {
+        console.error('Error getting stats:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error al obtener estadísticas' }));
+        return;
+      }
     }
 
     // 404
