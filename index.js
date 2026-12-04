@@ -164,6 +164,96 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // POST /testimonios/create
+    if (pathname === '/testimonios/create' && req.method === 'POST') {
+      try {
+        const body = await readBody(req);
+        const { title, description, type, church_id, youtube_url, author_name, thumbnail_url } = JSON.parse(body);
+
+        const result = await query(
+          'INSERT INTO content (title, description, type, church_id, youtube_url, author_name, thumbnail_url, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP) RETURNING *',
+          [title, description, type, church_id, youtube_url, author_name, thumbnail_url]
+        );
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, content: result.rows[0] }));
+        return;
+      } catch (parseErr) {
+        console.error('Error parsing /testimonios/create body:', parseErr);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'JSON inválido' }));
+        return;
+      }
+    }
+
+    // PUT /testimonios/:id
+    if (pathname.startsWith('/testimonios/') && req.method === 'PUT') {
+      try {
+        const id = pathname.split('/')[2];
+        const body = await readBody(req);
+        const { title, description, type, youtube_url, author_name, thumbnail_url } = JSON.parse(body);
+
+        const result = await query(
+          'UPDATE content SET title = $1, description = $2, type = $3, youtube_url = $4, author_name = $5, thumbnail_url = $6 WHERE id = $7 RETURNING *',
+          [title, description, type, youtube_url, author_name, thumbnail_url, id]
+        );
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, content: result.rows[0] }));
+        return;
+      } catch (parseErr) {
+        console.error('Error parsing /testimonios/:id body:', parseErr);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'JSON inválido' }));
+        return;
+      }
+    }
+
+    // DELETE /testimonios/:id
+    if (pathname.startsWith('/testimonios/') && req.method === 'DELETE') {
+      try {
+        const id = pathname.split('/')[2];
+        await query('DELETE FROM content WHERE id = $1', [id]);
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true }));
+        return;
+      } catch (err) {
+        console.error('Error deleting testimonios:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error al eliminar' }));
+        return;
+      }
+    }
+
+    // GET /testimonios/mine (mis testimonios)
+    if (pathname === '/testimonios/mine' && req.method === 'GET') {
+      const { church_id } = parsedUrl.query;
+      const sql = church_id
+        ? 'SELECT * FROM content WHERE church_id = $1 ORDER BY created_at DESC'
+        : 'SELECT * FROM content ORDER BY created_at DESC';
+      const params = church_id ? [church_id] : [];
+
+      const result = await query(sql, params);
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, content: result.rows }));
+      return;
+    }
+
+    // GET /testimonios/:id/stats
+    if (pathname.includes('/testimonios/') && pathname.includes('/stats') && req.method === 'GET') {
+      const id = pathname.split('/')[2];
+      const likesResult = await query('SELECT COUNT(*) FROM likes WHERE content_id = $1', [id]);
+      const sharesResult = await query('SELECT COUNT(*) FROM content WHERE id = $1', [id]);
+
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        likes: parseInt(likesResult.rows[0].count),
+        shares: 0
+      }));
+      return;
+    }
+
     // 404
     res.writeHead(404);
     res.end(JSON.stringify({ success: false, error: 'Route not found' }));
