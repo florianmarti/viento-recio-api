@@ -239,6 +239,61 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // GET /leads?status=&church_id=&date_from=&date_to=
+    if (pathname === '/leads' && req.method === 'GET') {
+      const { status, church_id, date_from, date_to } = parsedUrl.query;
+
+      let sql = 'SELECT l.*, c.name as church_name FROM leads l LEFT JOIN churches c ON l.nearest_church_id = c.id WHERE 1=1';
+      const params = [];
+
+      if (status) {
+        sql += ' AND l.status = $' + (params.length + 1);
+        params.push(status);
+      }
+      if (church_id) {
+        sql += ' AND l.nearest_church_id = $' + (params.length + 1);
+        params.push(parseInt(church_id));
+      }
+      if (date_from) {
+        sql += ' AND l.created_at >= $' + (params.length + 1);
+        params.push(date_from);
+      }
+      if (date_to) {
+        sql += ' AND l.created_at <= $' + (params.length + 1);
+        params.push(date_to);
+      }
+
+      sql += ' ORDER BY l.created_at DESC LIMIT 100';
+
+      const result = await query(sql, params);
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, leads: result.rows }));
+      return;
+    }
+
+    // PUT /leads/:id (actualizar status)
+    if (pathname.startsWith('/leads/') && req.method === 'PUT') {
+      try {
+        const id = pathname.split('/')[2];
+        const body = await readBody(req);
+        const { status } = JSON.parse(body);
+
+        const result = await query(
+          'UPDATE leads SET status = $1 WHERE id = $2 RETURNING *',
+          [status, id]
+        );
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, lead: result.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error updating lead:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error al actualizar' }));
+        return;
+      }
+    }
+
     // GET /testimonios/:id/stats
     if (pathname.includes('/testimonios/') && pathname.includes('/stats') && req.method === 'GET') {
       try {
