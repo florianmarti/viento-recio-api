@@ -68,6 +68,14 @@ const server = http.createServer(async (req, res) => {
 
         const user = userResult.rows[0];
         const token = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+        // Guardar sesión (válida por 24 horas)
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await query(
+          'INSERT INTO sessions (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, NOW())',
+          [user.id, tokenHash, expiresAt]
+        );
 
         res.writeHead(200);
         res.end(JSON.stringify({
@@ -84,7 +92,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // GET /auth-me (validar token)
+    // GET /auth-me (validar token y devolver usuario)
     if (pathname === '/auth-me' && req.method === 'GET') {
       const authHeader = req.headers.authorization;
       const token = authHeader?.replace('Bearer ', '');
@@ -95,11 +103,49 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      // Aquí simplemente validamos que el token existe
-      // En producción, verificarías la firma del JWT
-      res.writeHead(200);
-      res.end(JSON.stringify({ success: true, message: 'Token válido' }));
-      return;
+      try {
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const result = await query(
+          `SELECT u.id, u.email, u.full_name, u.church_id, u.role, s.expires_at
+           FROM sessions s
+           JOIN users u ON s.user_id = u.id
+           WHERE s.token_hash = $1 AND s.revoked_at IS NULL`,
+          [tokenHash]
+        );
+
+        if (result.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido o expirado' }));
+          return;
+        }
+
+        const session = result.rows[0];
+
+        // Verificar expiración
+        if (new Date(session.expires_at) < new Date()) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token expirado' }));
+          return;
+        }
+
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          success: true,
+          user: {
+            id: session.id,
+            email: session.email,
+            full_name: session.full_name,
+            church_id: session.church_id,
+            role: session.role
+          }
+        }));
+        return;
+      } catch (err) {
+        console.error('Error en /auth-me:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error al validar token' }));
+        return;
+      }
     }
 
     // GET /churches
