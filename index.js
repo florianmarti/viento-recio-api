@@ -244,16 +244,14 @@ const server = http.createServer(async (req, res) => {
       try {
         const id = pathname.split('/')[2];
         const likesResult = await query('SELECT COUNT(*) as count FROM likes WHERE content_id = $1', [id]);
-        const contentResult = await query('SELECT views FROM content WHERE id = $1', [id]);
 
         const likes = likesResult.rows.length > 0 ? parseInt(likesResult.rows[0].count) : 0;
-        const views = contentResult.rows.length > 0 ? contentResult.rows[0].views || 0 : 0;
 
         res.writeHead(200);
         res.end(JSON.stringify({
           success: true,
           likes,
-          views
+          shares: 0
         }));
         return;
       } catch (err) {
