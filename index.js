@@ -2,6 +2,7 @@ const http = require('http');
 const url = require('url');
 const { query } = require('./lib/db');
 const crypto = require('crypto');
+const { verifyToken } = require('./lib/auth-middleware');
 
 const PORT = process.env.PORT || 3001;
 
