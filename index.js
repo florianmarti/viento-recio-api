@@ -602,6 +602,96 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // GET /users/me/profile (mi perfil - usuario actual)
+    if (pathname === '/users/me/profile' && req.method === 'GET') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT u.id, u.full_name, u.email, u.church_id, u.role, p.* FROM users u LEFT JOIN profiles p ON u.id = p.user_id WHERE u.id = (SELECT user_id FROM sessions WHERE token_hash = $1)',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, user: userResult.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error en GET /users/me/profile:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error obteniendo perfil' }));
+        return;
+      }
+    }
+
+    // PUT /users/me/profile (actualizar mi perfil)
+    if (pathname === '/users/me/profile' && req.method === 'PUT') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const sessionResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1',
+          [tokenHash]
+        );
+
+        if (sessionResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const userId = sessionResult.rows[0].user_id;
+        const body = await readBody(req);
+        const { photo_url, bio, iglesia, ciudad } = JSON.parse(body);
+
+        // Verificar si existe profile
+        const existsResult = await query('SELECT id FROM profiles WHERE user_id = $1', [userId]);
+
+        let result;
+        if (existsResult.rows.length === 0) {
+          // Crear profile
+          result = await query(
+            'INSERT INTO profiles (user_id, photo_url, bio, iglesia, ciudad, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING *',
+            [userId, photo_url || null, bio || null, iglesia || null, ciudad || null]
+          );
+        } else {
+          // Actualizar profile
+          result = await query(
+            'UPDATE profiles SET photo_url = COALESCE($1, photo_url), bio = COALESCE($2, bio), iglesia = COALESCE($3, iglesia), ciudad = COALESCE($4, ciudad), updated_at = NOW() WHERE user_id = $5 RETURNING *',
+            [photo_url, bio, iglesia, ciudad, userId]
+          );
+        }
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, profile: result.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error en PUT /users/me/profile:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error actualizando perfil' }));
+        return;
+      }
+    }
+
     // GET /users/:userId/profile (perfil público)
     if (pathname.match(/^\/users\/\d+\/profile$/) && req.method === 'GET') {
       try {
