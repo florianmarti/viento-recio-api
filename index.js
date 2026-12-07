@@ -381,6 +381,343 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // POST /posts/create (crear post)
+    if (pathname === '/posts/create' && req.method === 'POST') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1 AND revoked_at IS NULL',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const userId = userResult.rows[0].user_id;
+        const body = await readBody(req);
+        const { content, tipo, image_url } = JSON.parse(body);
+
+        if (!content || !tipo) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ success: false, error: 'Contenido y tipo son requeridos' }));
+          return;
+        }
+
+        const result = await query(
+          'INSERT INTO posts (user_id, content, tipo, image_url, status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) RETURNING *',
+          [userId, content, tipo, image_url || null, 'approved']
+        );
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, post: result.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error en /posts/create:', err);
+        res.writeHead(400);
+        res.end(JSON.stringify({ success: false, error: 'Error creando post' }));
+        return;
+      }
+    }
+
+    // GET /posts (listar posts paginado)
+    if (pathname === '/posts' && req.method === 'GET') {
+      try {
+        const { limit = 20, offset = 0, user_id } = parsedUrl.query;
+        let sql = 'SELECT p.*, u.full_name, u.email, (SELECT COUNT(*) FROM likes WHERE post_id = p.id) as likes_count, (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comments_count FROM posts p JOIN users u ON p.user_id = u.id WHERE p.status = $1';
+        const params = ['approved'];
+
+        if (user_id) {
+          sql += ' AND p.user_id = $' + (params.length + 1);
+          params.push(parseInt(user_id));
+        }
+
+        sql += ' ORDER BY p.created_at DESC LIMIT $' + (params.length + 1) + ' OFFSET $' + (params.length + 2);
+        params.push(parseInt(limit));
+        params.push(parseInt(offset));
+
+        const result = await query(sql, params);
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, posts: result.rows }));
+        return;
+      } catch (err) {
+        console.error('Error en GET /posts:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error listando posts' }));
+        return;
+      }
+    }
+
+    // POST /posts/:id/like (dar like a post)
+    if (pathname.includes('/posts/') && pathname.includes('/like') && req.method === 'POST') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const postId = pathname.split('/')[2];
+        const userId = userResult.rows[0].user_id;
+
+        await query(
+          'INSERT INTO likes (post_id, user_id, reaction, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT (post_id, user_id) DO NOTHING',
+          [postId, userId, 'amen']
+        );
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, message: 'Like agregado' }));
+        return;
+      } catch (err) {
+        console.error('Error en /posts/:id/like:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error agregando like' }));
+        return;
+      }
+    }
+
+    // POST /posts/:id/comment (comentar en post)
+    if (pathname.includes('/posts/') && pathname.includes('/comment') && req.method === 'POST') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const postId = pathname.split('/')[2];
+        const userId = userResult.rows[0].user_id;
+        const body = await readBody(req);
+        const { content } = JSON.parse(body);
+
+        if (!content) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ success: false, error: 'Contenido es requerido' }));
+          return;
+        }
+
+        const result = await query(
+          'INSERT INTO comments (post_id, user_id, content, created_at) VALUES ($1, $2, $3, NOW()) RETURNING *',
+          [postId, userId, content]
+        );
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, comment: result.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error en /posts/:id/comment:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error agregando comentario' }));
+        return;
+      }
+    }
+
+    // DELETE /posts/:id (eliminar post)
+    if (pathname.startsWith('/posts/') && req.method === 'DELETE' && !pathname.includes('/like') && !pathname.includes('/comment')) {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id, role FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.token_hash = $1',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const postId = pathname.split('/')[2];
+        const { user_id, role } = userResult.rows[0];
+
+        // Verificar que es el autor o admin
+        const postResult = await query('SELECT user_id FROM posts WHERE id = $1', [postId]);
+        if (postResult.rows.length === 0) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ success: false, error: 'Post no encontrado' }));
+          return;
+        }
+
+        if (postResult.rows[0].user_id !== user_id && role !== 'admin') {
+          res.writeHead(403);
+          res.end(JSON.stringify({ success: false, error: 'No tienes permiso' }));
+          return;
+        }
+
+        await query('DELETE FROM posts WHERE id = $1', [postId]);
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, message: 'Post eliminado' }));
+        return;
+      } catch (err) {
+        console.error('Error en DELETE /posts/:id:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error eliminando post' }));
+        return;
+      }
+    }
+
+    // GET /users/:userId/profile (perfil público)
+    if (pathname.match(/^\/users\/\d+\/profile$/) && req.method === 'GET') {
+      try {
+        const userId = pathname.split('/')[2];
+        const result = await query(
+          'SELECT u.id, u.full_name, u.email, u.church_id, u.role, p.* FROM users u LEFT JOIN profiles p ON u.id = p.user_id WHERE u.id = $1',
+          [userId]
+        );
+
+        if (result.rows.length === 0) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ success: false, error: 'Usuario no encontrado' }));
+          return;
+        }
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, user: result.rows[0] }));
+        return;
+      } catch (err) {
+        console.error('Error en GET /users/:userId/profile:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error obteniendo perfil' }));
+        return;
+      }
+    }
+
+    // POST /users/:userId/follow (seguir usuario)
+    if (pathname.match(/^\/users\/\d+\/follow$/) && req.method === 'POST') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const followingId = pathname.split('/')[2];
+        const followerId = userResult.rows[0].user_id;
+
+        if (followingId === String(followerId)) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ success: false, error: 'No puedes seguirte a ti mismo' }));
+          return;
+        }
+
+        await query(
+          'INSERT INTO follows (follower_id, following_id, created_at) VALUES ($1, $2, NOW()) ON CONFLICT (follower_id, following_id) DO NOTHING',
+          [followerId, followingId]
+        );
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, message: 'Ahora sigues a este usuario' }));
+        return;
+      } catch (err) {
+        console.error('Error en POST /users/:userId/follow:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error siguiendo usuario' }));
+        return;
+      }
+    }
+
+    // DELETE /users/:userId/follow (dejar de seguir)
+    if (pathname.match(/^\/users\/\d+\/follow$/) && req.method === 'DELETE') {
+      try {
+        const authHeader = req.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
+        if (!token) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Sin token' }));
+          return;
+        }
+
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const userResult = await query(
+          'SELECT user_id FROM sessions WHERE token_hash = $1',
+          [tokenHash]
+        );
+
+        if (userResult.rows.length === 0) {
+          res.writeHead(401);
+          res.end(JSON.stringify({ success: false, error: 'Token inválido' }));
+          return;
+        }
+
+        const followingId = pathname.split('/')[2];
+        const followerId = userResult.rows[0].user_id;
+
+        await query(
+          'DELETE FROM follows WHERE follower_id = $1 AND following_id = $2',
+          [followerId, followingId]
+        );
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, message: 'Ya no sigues a este usuario' }));
+        return;
+      } catch (err) {
+        console.error('Error en DELETE /users/:userId/follow:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error dejando de seguir' }));
+        return;
+      }
+    }
+
     // 404
     res.writeHead(404);
     res.end(JSON.stringify({ success: false, error: 'Route not found' }));
