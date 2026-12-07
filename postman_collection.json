@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "Viento Recio - Phase 6A API",
+    "description": "Red Social Cristiana - Endpoints de Posts, Perfiles, Likes, Comentarios y Seguimiento",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Autenticación",
+      "item": [
+        {
+          "name": "Login (Pastor)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"pastor@vientorecio.com\",\n  \"password\": \"Pastor123!\"\n}"
+            },
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/auth-login",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["auth-login"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Posts",
+      "item": [
+        {
+          "name": "Crear Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Este es mi primer testimonio en la comunidad Viento Recio 🙏\",\n  \"tipo\": \"testimonio\",\n  \"image_url\": null\n}"
+            },
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts/create",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts", "create"]
+            }
+          }
+        },
+        {
+          "name": "Listar Posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts?limit=10&offset=0",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Posts de Usuario Específico",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts?user_id=4&limit=10",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts"],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "4"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Dar Like a Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts/{{post_id}}/like",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts", "{{post_id}}", "like"]
+            }
+          }
+        },
+        {
+          "name": "Comentar Post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Amén hermano, que inspira mucho tu reflexión\"\n}"
+            },
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts/{{post_id}}/comment",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts", "{{post_id}}", "comment"]
+            }
+          }
+        },
+        {
+          "name": "Eliminar Post",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/posts/{{post_id}}",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["posts", "{{post_id}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Perfiles",
+      "item": [
+        {
+          "name": "Obtener Mi Perfil",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/users/me/profile",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["users", "me", "profile"]
+            }
+          }
+        },
+        {
+          "name": "Actualizar Mi Perfil",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"photo_url\": null,\n  \"bio\": \"Pastora dedicada a compartir la palabra de Dios\",\n  \"iglesia\": \"Viento Recio\",\n  \"ciudad\": \"Bogotá\"\n}"
+            },
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/users/me/profile",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["users", "me", "profile"]
+            }
+          }
+        },
+        {
+          "name": "Obtener Perfil Público (Usuario 4)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/users/4/profile",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["users", "4", "profile"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seguimiento",
+      "item": [
+        {
+          "name": "Seguir Usuario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/users/{{user_id}}/follow",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["users", "{{user_id}}", "follow"]
+            }
+          }
+        },
+        {
+          "name": "Dejar de Seguir Usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "https://viento-recio-api.onrender.com/users/{{user_id}}/follow",
+              "protocol": "https",
+              "host": ["viento-recio-api", "onrender", "com"],
+              "path": ["users", "{{user_id}}", "follow"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "post_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "4",
+      "type": "string"
+    }
+  ]
+}
