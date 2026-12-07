@@ -808,6 +808,41 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // GET /users/search?q=busqueda (buscar hermanos)
+    if (pathname === '/users/search' && req.method === 'GET') {
+      try {
+        const { q, limit = 20, offset = 0 } = parsedUrl.query;
+
+        if (!q || q.trim().length === 0) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ success: false, error: 'Parámetro q es requerido' }));
+          return;
+        }
+
+        const searchTerm = `%${q}%`;
+        const result = await query(
+          `SELECT u.id, u.full_name, u.email, u.church_id, u.role, p.*,
+                   (SELECT COUNT(*) FROM posts WHERE user_id = u.id) as posts_count,
+                   (SELECT COUNT(*) FROM follows WHERE following_id = u.id) as followers_count
+           FROM users u
+           LEFT JOIN profiles p ON u.id = p.user_id
+           WHERE u.full_name ILIKE $1 OR u.email ILIKE $1 OR p.iglesia ILIKE $1
+           ORDER BY u.full_name ASC
+           LIMIT $2 OFFSET $3`,
+          [searchTerm, parseInt(limit), parseInt(offset)]
+        );
+
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, users: result.rows }));
+        return;
+      } catch (err) {
+        console.error('Error en GET /users/search:', err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: 'Error buscando usuarios' }));
+        return;
+      }
+    }
+
     // 404
     res.writeHead(404);
     res.end(JSON.stringify({ success: false, error: 'Route not found' }));
